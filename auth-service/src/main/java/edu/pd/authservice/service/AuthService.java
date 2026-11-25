@@ -1,11 +1,13 @@
 package edu.pd.authservice.service;
 
+import edu.pd.authservice.audit.LoginSucceeded;
 import edu.pd.authservice.entity.AppUser;
 import edu.pd.authservice.repository.UserRepository;
 import edu.pd.authservice.repository.OtpCodeRepository;
 import edu.pd.authservice.entity.OtpCode;
 import java.time.*;
 import edu.pd.contract.dto.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -23,11 +25,14 @@ public class AuthService {
     private final TokenService tokens;
 
     private final OtpCodeRepository codes;
-    public AuthService(UserRepository users, PasswordEncoder passwords, TokenService tokens, OtpCodeRepository codes) {
+    private final ApplicationEventPublisher events;
+    public AuthService(UserRepository users, PasswordEncoder passwords, TokenService tokens,
+                       OtpCodeRepository codes, ApplicationEventPublisher events) {
         this.users = users;
         this.passwords = passwords;
         this.tokens = tokens;
         this.codes = codes;
+        this.events = events;
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -56,6 +61,7 @@ public class AuthService {
         var result = new VerifiedLogin(new UserProfileResponse(user.getId(), user.getUsername(),
                 user.getFirstName(), user.getLastName(), user.getPhone(), user.getRole().getName()), tokens.issue(user));
         code.markUsed();
+        events.publishEvent(new LoginSucceeded(UUID.randomUUID(), userId, Instant.now()));
         return result;
     }
 
