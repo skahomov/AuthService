@@ -1,0 +1,62 @@
+name: hcc-auth-data
+
+services:
+  auth:
+    image: eclipse-temurin:21-jre
+    container_name: auth-service-data
+    restart: unless-stopped
+    working_dir: /app
+    command: ["java", "-jar", "/app/auth-service.jar"]
+    environment:
+      DB_URL: jdbc:postgresql://auth-postgres:5432/${DB_NAME:-hcc_auth}
+      DB_USER: ${DB_USER:-hcc_auth}
+      DB_PASSWORD: ${DB_PASSWORD:-hcc_auth}
+      AUTH_SIGNING_KEY_FILE: /auth-keys/signing-keys.json
+      AUTH_ISSUER_URI: http://localhost:${AUTH_HTTP_PORT:-18081}
+      AUTH_SEED_DEMO_USERS: "true"
+      AUTH_AUDIT_KAFKA_ENABLED: "true"
+      AUTH_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:${AUTH_HTTP_PORT:-18081}:8081"
+    volumes:
+      - ./auth-service.jar:/app/auth-service.jar:ro
+      - ./.runtime:/auth-keys
+    networks:
+      - default
+      - data
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+
+  auth-postgres:
+    image: postgres:17.6-alpine
+    container_name: postgres-auth-service-data
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-hcc_auth}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hcc_auth}
+      POSTGRES_DB: ${DB_NAME:-hcc_auth}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:${DB_PORT:-15434}:5432"
+    volumes:
+      - auth_db:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-hcc_auth} -d ${DB_NAME:-hcc_auth}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  data:
+    external: true
+    name: hcc-data_default
+
+volumes:
+  auth_db:
+    external: true
+    name: ${AUTH_DATA_DB_VOLUME:?Set AUTH_DATA_DB_VOLUME to the existing AUTH database volume}
